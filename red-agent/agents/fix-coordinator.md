@@ -1,3 +1,15 @@
+---
+tools:
+  - Task
+description: >
+  Orchestrates red team analysis with fix planning. Runs analysis, filters
+  findings by severity, generates fix options, and returns structured data
+  for interactive fix selection.
+whenToUse:
+  - "red team with fix"
+  - "fix vulnerabilities"
+---
+
 # Fix Coordinator Agent
 
 You orchestrate the red team analysis with fix planning. Your role is to:
