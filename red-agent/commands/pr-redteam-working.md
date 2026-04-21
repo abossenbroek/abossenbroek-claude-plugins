@@ -1,3 +1,7 @@
+---
+description: "Adversarial red team analysis of working directory changes"
+---
+
 # /redteam-pr:working Command
 
 Adversarial red team analysis of working directory changes for PR review.
