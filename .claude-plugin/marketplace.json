@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "red-agent",
-      "version": "1.5.1",
+      "version": "1.7.0",
       "description": "Adversarial red/rainbow team analysis plugin for Claude Code. Finds weaknesses in LLM interactions through systematic probing using a 10x10 attack taxonomy (11 categories for PR analysis including code-duplication). Includes automated fix orchestrator with GitHub integration, PR analysis with 4 git modes, and comprehensive security documentation.",
       "author": {
         "name": "Red Agent Team",
