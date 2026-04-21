@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-04-21
+
+### Changed - Red Agent
+
+- **GitHub integration guide rewrite** (`red-agent/docs/github-integration.md`) against verified v1.5.1+ command surface and `anthropics/claude-code-action@v1`:
+  - CLI invocations use `claude -p` (the `claude code` subcommand does not exist)
+  - `/redteam-pr:branch` examples use required branch-spec form `main...HEAD`, not just `main`
+  - Removed references to non-existent orchestrator flags (`--mode github`, `--complexity`, `--severity`, `--safe-mode`); real flags are `--auto`, `--max-parallel=N`, `--commit-strategy=per-fix|per-phase`
+  - Hook-mode gating documented via `CLAUDE_CODE_REMOTE=true` env var and `.claude/fix-policy.yaml` (with schema)
+  - Severity tiers aligned to 5-tier scheme (`CRITICAL/HIGH/MEDIUM/LOW/INFO`)
+  - Workflows use `claude-code-action@v1` with `plugin_marketplaces:` + `plugins:` inputs as the recommended path; direct-CLI path (`claude --bare --plugin-dir`) documented as alternative with slash-command caveat
+  - Agent-config YAML model bumped to `claude-sonnet-4-6` / `claude-opus-4-7`
+  - All 6 workflow examples (quick/full/deep scan; quick/full/progressive auto-fix) rewritten so copy-paste produces a runnable workflow
+  - Placeholder `your-org/red-agent-plugin` replaced with real marketplace URL
+
+### Changed - Repository
+
+- Bumped red-agent version `1.5.1 → 1.7.0` in `red-agent/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`
+
 ## [1.5.1] - 2026-04-21
 
 ### Fixed - Red Agent

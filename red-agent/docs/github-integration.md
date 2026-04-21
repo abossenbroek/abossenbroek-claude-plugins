@@ -1,31 +1,37 @@
 # GitHub Integration Guide
 
-Complete guide for integrating red-agent with GitHub workflows and Claude Code agents for automated code review and fixes.
+Complete guide for integrating red-agent with GitHub Actions for automated code review and fixes.
 
 ## Table of Contents
 
 - [Overview](#overview)
 - [Basic Setup](#basic-setup)
-- [Claude Code Agent Integration](#claude-code-agent-integration)
+- [Two Integration Paths](#two-integration-paths)
 - [GitHub Actions Workflows](#github-actions-workflows)
+- [Automated Fix Workflows](#automated-fix-workflows)
 - [PR Review Automation](#pr-review-automation)
-- [Automated Fixes](#automated-fixes)
+- [Alternative: Direct CLI (Path B)](#alternative-direct-cli-path-b)
 - [Security Considerations](#security-considerations)
 - [Advanced Patterns](#advanced-patterns)
+- [Best Practices](#best-practices)
+- [Troubleshooting](#troubleshooting)
 
 ## Overview
 
-Red-agent can integrate with GitHub in multiple ways:
+Red-agent can integrate with GitHub Actions to automate adversarial review of every pull request. You can:
 
-1. **Local CLI** - Manual analysis and fixes
-2. **Pre-commit hooks** - Catch issues before commit
-3. **GitHub Actions** - Automated PR analysis
-4. **Claude Code Agent** - Autonomous code review agent
-5. **Fix automation** - Automated fix PRs
+- Scan PRs with `quick`, `standard`, or `deep` analysis modes
+- Post findings as PR comments
+- Gate merges on severity
+- Apply automated fixes via the fix orchestrator under a policy file
+
+All patterns in this guide target red-agent **v1.5.1 or later** and [Claude Code](https://code.claude.com) **v2.x**.
 
 ## Basic Setup
 
 ### Prerequisites
+
+On your local machine:
 
 ```bash
 # Install Claude Code
@@ -33,456 +39,365 @@ npm install -g @anthropic-ai/claude-code
 
 # Install GitHub CLI
 brew install gh  # macOS
-# or
-apt-get install gh  # Linux
+# or: apt-get install gh  # Linux
 
-# Authenticate
 gh auth login
 ```
 
-### Repository Setup
+### Installing red-agent
+
+Add the marketplace and install the plugin. These are Claude Code slash commands (run them from inside `claude`):
+
+```
+/plugin marketplace add abossenbroek/abossenbroek-claude-plugins
+/plugin install red-agent@abossenbroek-claude-plugins
+```
+
+Or from the shell (Claude Code v2.x+):
 
 ```bash
-# Clone repository
-git clone https://github.com/yourorg/yourrepo
-cd yourrepo
-
-# Verify red-agent is available
-claude code "/help"
-# Should show /redteam commands
-
-# Install jscpd for duplicate detection
-cd .claude/plugins/red-agent  # or wherever red-agent is located
-npm install
-cd -
+claude plugin install red-agent@abossenbroek-claude-plugins --scope project
 ```
 
-## Claude Code Agent Integration
+Verify the plugin is available:
 
-### Agent Architecture
-
-Claude Code agents are autonomous AI agents that can:
-- Monitor pull requests
-- Run analyses automatically
-- Create fix PRs
-- Comment on code
-- Manage GitHub issues
-
-### Basic Agent Setup
-
-Create `.github/claude-agent.yml`:
-
-```yaml
-name: Red Team Code Review Agent
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches: [main, develop]
-
-agent:
-  model: claude-3-5-sonnet-20241022
-
-  permissions:
-    pull_requests: write
-    contents: write
-    issues: write
-
-  tools:
-    - git
-    - github
-    - red-agent
-
-  workflow:
-    - name: Analyze PR
-      run: |
-        # Get PR details
-        PR_NUMBER=${{ github.event.pull_request.number }}
-
-        # Run red-agent analysis
-        claude code -m "/redteam-pr:diff standard"
-
-    - name: Post Results
-      if: findings_detected
-      run: |
-        # Post findings as PR comment
-        claude code -m "Create PR comment with red-team findings"
-
-    - name: Create Fix PR
-      if: critical_findings
-      run: |
-        # Create automated fix PR
-        claude code -m "/redteam-fix-orchestrator --mode github"
-        gh pr create --title "🤖 Automated security fixes" --base ${{ github.head_ref }}
+```bash
+claude -p "/help" | grep redteam
+# should list: redteam, redteam-w-fix, redteam-fix-orchestrator,
+#              redteam-pr:staged, redteam-pr:working, redteam-pr:diff, redteam-pr:branch
 ```
 
-### Autonomous Agent Mode
+The optional `jscpd` duplicate detector adds one extra attack vector. If you want it, `cd red-agent && npm install` once after checkout — otherwise skip.
 
-For fully autonomous operation:
+## Two Integration Paths
 
-```yaml
-# .github/claude-agent-auto.yml
-name: Autonomous Red Team Agent
+There are two supported ways to run red-agent in GitHub Actions. Every workflow in this guide uses one of them.
 
-agent:
-  mode: autonomous
+### Path A: `anthropics/claude-code-action@v1` (recommended)
 
-  objectives:
-    - Monitor all PRs for security issues
-    - Apply automated fixes for CRITICAL findings
-    - Create follow-up PRs for HIGH findings
-    - Comment on MEDIUM/LOW findings
-    - Track fix success rate
+The official Anthropic action installs plugins from a marketplace you specify, then runs Claude with your prompt. Lowest setup, handles auth, plugin install, and PR interaction in one step.
 
-  decision_making:
-    # Agent autonomously decides when to:
-    auto_fix_threshold: CRITICAL  # Auto-fix critical issues
-    auto_comment_threshold: HIGH  # Comment on high+ issues
-    create_issues_for: [MEDIUM, LOW]  # Create issues for medium/low
+- **Pros**: no CLI plumbing, handles session setup, supports `plugin_marketplaces` + `plugins` inputs.
+- **Cons**: less control over output capture; Claude is the one invoking slash commands from a prompt.
 
-  safety:
-    require_human_approval:
-      - Changes to authentication
-      - Database migrations
-      - API contract changes
+### Path B: Direct CLI (`claude --bare --plugin-dir`)
 
-    max_changes_per_pr: 10
-    max_auto_prs_per_day: 5
-```
+Check out the repo, install the Claude Code CLI on the runner, and invoke it directly with `--plugin-dir` pointing at the plugin folder.
 
-### Agent Personality Configuration
+- **Pros**: predictable, explicit, easy to capture output to a file, no marketplace indirection.
+- **Cons**: more YAML; subject to the headless-mode caveats for slash commands (see [Alternative: Direct CLI](#alternative-direct-cli-path-b)).
 
-Customize agent behavior:
-
-```yaml
-# .github/claude-agent-config.yml
-agent:
-  personality:
-    name: "Red Team Reviewer"
-    role: "Security-focused code reviewer"
-
-    communication_style:
-      tone: professional
-      detail_level: comprehensive
-      emoji_usage: minimal
-
-    review_style:
-      - Prioritize security issues
-      - Explain vulnerabilities clearly
-      - Provide code examples
-      - Link to documentation
-
-    interaction_rules:
-      - Never approve PRs with CRITICAL findings
-      - Request human review for HIGH complexity fixes
-      - Auto-approve LOW complexity security fixes
-      - Tag @security-team for critical issues
-```
+**Rule of thumb**: start with Path A. Drop to Path B only when you need strict output-file control or are running inside an environment the action doesn't support.
 
 ## GitHub Actions Workflows
 
-### Important: Two Approaches
+### The GitHub worker pattern
 
-There are **two ways** to use red-agent in GitHub Actions:
+All workflows below follow the same four-step shape:
 
-1. **Claude Code Action** (Recommended) - Uses `anthropics/claude-code-action@v1`
-   - Claude receives a prompt and autonomously runs commands
-   - More flexible, can handle complex multi-step workflows
-   - Requires ANTHROPIC_API_KEY in secrets
-   - Claude posts results as PR comments
-
-2. **Direct CLI** - Install Claude Code CLI and run commands directly
-   - More predictable, explicit command execution
-   - Easier to parse output and integrate with other steps
-   - Can save outputs to files for processing
-   - More control over error handling
-
-**Key difference**: The Action gives Claude a goal (e.g., "analyze this PR"), while CLI runs specific commands (e.g., `/redteam-pr:branch`).
+1. **Check out** the repository into the runner (`actions/checkout@v4` with `fetch-depth: 0` so `main...HEAD` diffs work).
+2. **Load red-agent**: via `claude-code-action@v1` inputs (Path A) or `--plugin-dir` (Path B).
+3. **Run analysis** with a `/redteam-pr:*` command.
+4. **Post results** (PR comment, issue, label, or merge gate).
 
 ### Prerequisites
 
-Before setting up workflows, you need to:
+One-time repository setup:
 
-1. **Install Claude Code GitHub App** at https://github.com/apps/claude
-   - Grant permissions: Contents (Read & Write), PRs (Read & Write), Issues (Read & Write)
+1. Install the Claude GitHub App: <https://github.com/apps/claude>. Grant it read/write on Contents, Pull requests, and Issues.
+2. Add `ANTHROPIC_API_KEY` to repository secrets (Settings → Secrets and variables → Actions). Alternatively use AWS Bedrock or Google Vertex AI credentials; see [Claude Code GitHub Actions docs](https://code.claude.com/docs/en/github-actions).
 
-2. **Add API Key to Repository Secrets**
-   - Go to Settings → Secrets and variables → Actions
-   - Add `ANTHROPIC_API_KEY` with your Claude API key
-   - **Alternative**: Use AWS Bedrock or Google Vertex AI credentials
+### Workflow summary
 
-3. **Ensure red-agent plugin is available**
-   - **Option A**: Check plugin into your repository at `.claude/plugins/red-agent/`
-   - **Option B**: Install during workflow with `git submodule` or `git clone`
+| # | Workflow | Mode | Fixes | Use case |
+|---|----------|------|-------|----------|
+| 1 | Quick PR Scan | `quick` | none | Fast feedback, dev branches |
+| 2 | Full PR Review | `standard` | none | Main/production PRs |
+| 3 | Deep PR Audit | `deep` | none | Security-sensitive releases, manual |
+| 4 | Quick + Auto-Fix | `quick` | policy-gated | Fast iteration, LOW-severity fixes |
+| 5 | Full + Auto-Fix | `standard` | policy-gated | Thorough review with LOW/MEDIUM fixes |
+| 6 | Progressive Auto-Fix | `standard` | staged | CRITICAL → HIGH → MEDIUM, tests between stages |
 
-### Basic PR Analysis Workflow
+Fix gating for #4–6 is controlled by a repository-level [`.claude/fix-policy.yaml`](#fix-policy-file), not by CLI flags.
 
-**Using Claude Code Action (Recommended)**
+### 1. Quick PR Scan
 
-```yaml
-# .github/workflows/red-agent-analysis.yml
-name: Red Agent PR Analysis
-
-on:
-  pull_request:
-    types: [opened, synchronize]
-    branches: [main]
-
-jobs:
-  analyze:
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-      contents: write
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # Full history for branch comparison
-
-      - name: Install red-agent plugin
-        run: |
-          # Option A: If plugin checked into repo
-          cd red-agent && npm ci && cd ..
-
-          # Option B: Clone plugin from separate repo
-          # git clone https://github.com/your-org/red-agent-plugin .claude/plugins/red-agent
-          # cd .claude/plugins/red-agent && npm ci && cd -
-
-      - name: Run red-agent analysis
-        uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: |
-            Please run a red-team security analysis on this PR using the red-agent plugin:
-
-            1. Run: /redteam-pr:branch main standard
-            2. Review all findings with CRITICAL or HIGH severity
-            3. Post a summary comment on the PR with your findings
-            4. If CRITICAL findings exist, explain why they must be fixed before merge
-
-            Focus especially on:
-            - Security vulnerabilities
-            - Code duplication issues
-            - Breaking changes
-            - Input validation gaps
-
-            Use the red-agent documentation for guidance on interpreting findings.
-          claude_args: "--max-turns 10"
-
-      - name: Check for blocking findings
-        run: |
-          # Claude's analysis will be in the PR comments
-          # Optionally parse output and fail workflow
-          echo "Review Claude's PR comment for findings"
-```
-
-**Alternative: Direct CLI Approach**
+**Use case**: development branches, small PRs, fast feedback.
 
 ```yaml
-# .github/workflows/red-agent-cli.yml
-name: Red Agent PR Analysis (CLI)
+# .github/workflows/quick-pr-scan.yml
+name: Quick PR Security Scan
 
 on:
   pull_request:
     types: [opened, synchronize]
 
 jobs:
-  analyze:
+  quick-scan:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
-      contents: write
-
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code
-
-      - name: Install red-agent dependencies
-        run: |
-          cd red-agent  # or wherever plugin is located
-          npm ci
-          cd ..
-
-      - name: Run analysis
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          # Use Claude Code CLI directly with plugin available
-          claude code --print --anthropic-api-key "$ANTHROPIC_API_KEY" \
-            "/redteam-pr:branch main standard" > analysis.md
-
-      - name: Post results
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const analysis = fs.readFileSync('analysis.md', 'utf8');
-
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: `## 🔍 Red Agent Analysis\n\n${analysis}`
-            });
-
-            // Check for CRITICAL findings
-            if (analysis.includes('Severity: CRITICAL') || analysis.includes('CRITICAL Issues')) {
-              core.setFailed('❌ CRITICAL security findings must be addressed');
-            }
-```
-
-### Automated Fix Workflow
-
-**Using Claude Code Action**
-
-```yaml
-# .github/workflows/red-agent-autofix.yml
-name: Red Agent Automated Fixes
-
-on:
-  pull_request:
-    types: [labeled]
-    # Trigger when 'auto-fix' label is added
-
-jobs:
-  autofix:
-    if: github.event.label.name == 'auto-fix'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-      contents: write
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-          fetch-depth: 0
-
-      - name: Install red-agent plugin
-        run: |
-          cd red-agent && npm ci && cd ..
-
-      - name: Run analysis and apply fixes
-        uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
           prompt: |
-            Please analyze this PR and apply automated fixes using red-agent:
+            Run: /redteam-pr:branch main...HEAD quick
 
-            1. Run: /redteam-pr:branch main standard
-            2. Review all HIGH and CRITICAL findings
-            3. For each finding with LOW or MEDIUM complexity fix:
-               - Run: /redteam-fix-orchestrator --mode github
-               - Apply the fix
-               - Create a commit
-            4. Push all fix commits to this PR branch
-            5. Post a comment summarizing what was fixed
-
-            Safety rules:
-            - NEVER fix HIGH complexity issues without human review
-            - Create separate commits per finding
-            - Include finding ID in commit message
-            - Run tests after each fix if available
-
-            After fixing, comment on the PR with:
-            - Number of findings fixed
-            - Number requiring human review
-            - Instructions for reviewing the fixes
-          claude_args: "--max-turns 20"
-
-      - name: Notify on completion
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.issues.removeLabel({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              name: 'auto-fix'
-            });
-
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              labels: ['auto-fix-applied']
-            });
+            Post the full analysis output as a comment on PR #${{ github.event.pull_request.number }}.
+            If any finding has "Severity: CRITICAL", also fail the check run with a brief explanation.
+          claude_args: "--max-turns 15 --model claude-sonnet-4-6"
 ```
 
-**Alternative: Direct CLI with Fix Orchestrator**
+### 2. Full PR Review
+
+**Use case**: PRs to protected branches; standard 5–6 vector analysis with basic grounding.
 
 ```yaml
-# .github/workflows/red-agent-autofix-cli.yml
-name: Red Agent Automated Fixes (CLI)
+# .github/workflows/full-pr-review.yml
+name: Full PR Security Review
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main, production]
+
+jobs:
+  full-review:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD standard
+
+            Post the findings as a PR comment. Then:
+            - Add label "blocked-critical-issues" and fail the check if any finding has Severity CRITICAL.
+            - Add label "needs-security-review" if any finding has Severity HIGH.
+          claude_args: "--max-turns 20 --model claude-sonnet-4-6"
+```
+
+### 3. Deep PR Audit
+
+**Use case**: security-sensitive PRs, release branches, or on-demand. Triggered by label or manually — deep runs are expensive.
+
+```yaml
+# .github/workflows/deep-pr-audit.yml
+name: Deep PR Security Audit
 
 on:
   pull_request:
     types: [labeled]
+  workflow_dispatch:
 
 jobs:
-  autofix:
-    if: github.event.label.name == 'auto-fix'
+  deep-audit:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'deep-audit'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD deep
+
+            Post the audit as a PR comment.
+            If any finding is CRITICAL or HIGH severity, open a tracking issue titled
+            "Security findings from PR #${{ github.event.pull_request.number }}" with
+            labels ["security", "from-audit"] and the audit text in the body.
+          claude_args: "--max-turns 40 --model claude-opus-4-7"
+```
+
+## Automated Fix Workflows
+
+### Fix policy file
+
+The orchestrator in GitHub hook mode reads `.claude/fix-policy.yaml` from the repo root. It decides which severity levels auto-apply and at what implementation depth (`minimal`, `balanced`, or `comprehensive`), and which require human review (`skip`).
+
+```yaml
+# .claude/fix-policy.yaml
+fix_policy:
+  auto_fix:
+    CRITICAL: "balanced"   # minimal | balanced | comprehensive
+    HIGH: "minimal"
+    MEDIUM: "minimal"
+    LOW: "skip"
+    INFO: "skip"
+```
+
+Commit this file to every repo where you enable the fix workflows. Change the values to tighten or loosen automation.
+
+### How fix workflows invoke the orchestrator
+
+The orchestrator only runs in hook-mode (auto, policy-driven) when one of:
+
+- `CLAUDE_CODE_REMOTE=true` is set in the environment, or
+- `--auto` is passed to `/redteam-fix-orchestrator`.
+
+In hook mode the orchestrator creates **local commits only** — it does not push. The workflow must push explicitly after tests pass.
+
+### 4. Quick + Auto-Fix
+
+**Use case**: development branches, fast feedback, fixes only for the safest severities per your policy file.
+
+```yaml
+# .github/workflows/quick-autofix.yml
+name: Quick Scan with Auto-Fix
+
+on:
+  pull_request:
+    types: [labeled]  # e.g. apply a 'quick-fix' label
+
+jobs:
+  quick-fix:
+    if: github.event.label.name == 'quick-fix'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       contents: write
-
+    env:
+      CLAUDE_CODE_REMOTE: "true"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-
-      - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code
-
-      - name: Install red-agent dependencies
-        run: |
-          cd red-agent && npm ci && cd ..
 
       - name: Configure git
         run: |
-          git config user.name "Red Agent Bot"
+          git config user.name  "Red Agent Bot"
           git config user.email "red-agent@users.noreply.github.com"
 
-      - name: Run analysis
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          claude code --print "/redteam-pr:branch main standard" > findings.json
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD quick
+            Then run: /redteam-fix-orchestrator --auto
 
-      - name: Apply automated fixes
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          # Fix orchestrator will create commits
-          claude code --print "/redteam-fix-orchestrator --mode github"
+            Post the findings and the list of commits created as a PR comment.
+            Do not push; the workflow will push.
+          claude_args: "--max-turns 25 --model claude-sonnet-4-6"
 
-      - name: Push fixes
+      - name: Push fix commits (if any)
         run: |
-          if git log origin/${{ github.head_ref }}..HEAD --oneline | grep -q "fix:"; then
+          if git log origin/${{ github.head_ref }}..HEAD --oneline | grep -q .; then
             git push
-            echo "fix_applied=true" >> $GITHUB_ENV
-          else
-            echo "fix_applied=false" >> $GITHUB_ENV
+          fi
+```
+
+The `.claude/fix-policy.yaml` for this workflow should mark everything above LOW as `skip`.
+
+### 5. Full + Auto-Fix
+
+**Use case**: standard review that fixes LOW and MEDIUM issues automatically, runs tests, rolls back on failure.
+
+```yaml
+# .github/workflows/full-review-autofix.yml
+name: Full Review with Auto-Fix
+
+on:
+  pull_request:
+    types: [labeled]  # e.g. apply an 'auto-fix' label
+
+jobs:
+  full-autofix:
+    if: github.event.label.name == 'auto-fix'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: write
+    env:
+      CLAUDE_CODE_REMOTE: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name  "Red Agent Bot"
+          git config user.email "red-agent@users.noreply.github.com"
+
+      - name: Record starting commit
+        id: start
+        run: echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD standard
+            Then run: /redteam-fix-orchestrator --auto
+
+            Post findings + list of fix commits as a PR comment.
+            Do not push; the workflow handles push/rollback.
+          claude_args: "--max-turns 30 --model claude-sonnet-4-6"
+
+      - name: Run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          if [ -f package.json ]; then npm test; fi
+
+      - name: Rollback on test failure
+        if: steps.tests.outcome == 'failure'
+        run: |
+          git reset --hard ${{ steps.start.outputs.sha }}
+
+      - name: Push fixes if tests passed
+        if: steps.tests.outcome == 'success'
+        run: |
+          if [ "$(git rev-parse HEAD)" != "${{ steps.start.outputs.sha }}" ]; then
+            git push
           fi
 
-      - name: Comment on PR
-        if: env.fix_applied == 'true'
+      - name: Comment test result
+        if: steps.tests.outcome == 'failure'
         uses: actions/github-script@v7
         with:
           script: |
@@ -490,65 +405,102 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `✅ **Automated fixes applied**
-
-              Red Agent has analyzed the PR and applied fixes for LOW and MEDIUM complexity issues.
-
-              **Next steps:**
-              1. Review the fix commits
-              2. Run tests locally
-              3. Check if any HIGH complexity findings still need manual attention
-
-              See individual commits for details on each fix.`
+              body: "Automated fixes failed tests and were rolled back. Manual review required."
             });
 ```
 
-### Scheduled Security Audits
+Policy file should mark LOW and MEDIUM as a real tier (not `skip`); keep CRITICAL/HIGH at `skip` or stricter.
+
+### 6. Progressive Auto-Fix
+
+**Use case**: staged fixing by severity with a test gate between each stage.
+
+The workflow swaps in three different policy files — one that only unlocks CRITICAL, one that adds HIGH, one that adds MEDIUM — running the orchestrator between each. Easier than juggling fake CLI flags and makes rollback granular.
 
 ```yaml
-# .github/workflows/security-audit.yml
-name: Weekly Security Audit
+# .github/workflows/progressive-autofix.yml
+name: Progressive Auto-Fix by Severity
 
 on:
-  schedule:
-    - cron: '0 9 * * 1'  # Every Monday at 9 AM
-  workflow_dispatch:  # Manual trigger
+  pull_request:
+    types: [labeled]  # apply 'progressive-fix'
 
 jobs:
-  audit:
+  progressive-fix:
+    if: github.event.label.name == 'progressive-fix'
     runs-on: ubuntu-latest
-
+    permissions:
+      pull-requests: write
+      contents: write
+    env:
+      CLAUDE_CODE_REMOTE: "true"
+    strategy:
+      matrix:
+        stage:
+          - { name: critical, file: .claude/fix-policy.critical.yaml }
+          - { name: high,     file: .claude/fix-policy.high.yaml }
+          - { name: medium,   file: .claude/fix-policy.medium.yaml }
+      max-parallel: 1
+      fail-fast: true
     steps:
       - uses: actions/checkout@v4
-
-      - name: Audit main branch
-        run: |
-          claude code -m "/redteam-pr:branch deep"
-
-      - name: Create audit report issue
-        if: findings_detected
-        uses: actions/github-script@v7
         with:
-          script: |
-            const fs = require('fs');
-            const report = fs.readFileSync('audit-report.md', 'utf8');
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
-            github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `🔐 Weekly Security Audit - ${new Date().toISOString().split('T')[0]}`,
-              body: report,
-              labels: ['security', 'audit']
-            });
+      - name: Install per-stage fix policy
+        run: cp ${{ matrix.stage.file }} .claude/fix-policy.yaml
+
+      - name: Configure git
+        run: |
+          git config user.name  "Red Agent Bot"
+          git config user.email "red-agent@users.noreply.github.com"
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD standard
+            Then run: /redteam-fix-orchestrator --auto
+            Post a PR comment titled "Stage: ${{ matrix.stage.name }}" with fix commits.
+          claude_args: "--max-turns 25 --model claude-sonnet-4-6"
+
+      - name: Test
+        run: |
+          if [ -f package.json ]; then npm test; fi
+
+      - name: Push this stage's fixes
+        run: |
+          if git log origin/${{ github.head_ref }}..HEAD --oneline | grep -q .; then
+            git push
+          fi
+```
+
+Each per-stage policy file sets only that severity to a non-`skip` value, everything else to `skip`. Example for the HIGH stage:
+
+```yaml
+# .claude/fix-policy.high.yaml
+fix_policy:
+  auto_fix:
+    CRITICAL: "skip"   # already handled in the 'critical' stage
+    HIGH: "minimal"
+    MEDIUM: "skip"
+    LOW: "skip"
+    INFO: "skip"
 ```
 
 ## PR Review Automation
 
-### Intelligent Review Bot
+### Adaptive review (pick mode by PR size)
 
 ```yaml
-# .github/workflows/intelligent-review.yml
-name: Intelligent PR Review
+# .github/workflows/adaptive-review.yml
+name: Adaptive PR Review
 
 on:
   pull_request:
@@ -557,53 +509,40 @@ on:
 jobs:
   review:
     runs-on: ubuntu-latest
-
+    permissions:
+      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-
-      - name: Analyze PR complexity
-        id: complexity
-        run: |
-          FILES_CHANGED=$(gh pr view ${{ github.event.pull_request.number }} --json files --jq '.files | length')
-          echo "files_changed=$FILES_CHANGED" >> $GITHUB_OUTPUT
-
-      - name: Choose analysis mode
-        id: mode
-        run: |
-          FILES=${{ steps.complexity.outputs.files_changed }}
-
-          if [ $FILES -lt 5 ]; then
-            echo "mode=quick" >> $GITHUB_OUTPUT
-          elif [ $FILES -lt 20 ]; then
-            echo "mode=standard" >> $GITHUB_OUTPUT
-          else
-            echo "mode=deep" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Run adaptive analysis
-        run: |
-          claude code -m "/redteam-pr:diff ${{ steps.mode.outputs.mode }}"
-
-      - name: Post findings with context
-        uses: actions/github-script@v7
         with:
-          script: |
-            const mode = '${{ steps.mode.outputs.mode }}';
-            const filesChanged = ${{ steps.complexity.outputs.files_changed }};
+          fetch-depth: 0
 
-            let comment = `## 🤖 Intelligent Review (${mode} mode)\n\n`;
-            comment += `Analyzed ${filesChanged} changed files\n\n`;
-            comment += fs.readFileSync('analysis-report.md', 'utf8');
+      - id: mode
+        run: |
+          FILES=$(gh pr view ${{ github.event.pull_request.number }} --json files --jq '.files | length')
+          if   [ "$FILES" -lt 5 ]; then echo "mode=quick"    >> $GITHUB_OUTPUT
+          elif [ "$FILES" -lt 20 ]; then echo "mode=standard" >> $GITHUB_OUTPUT
+          else echo "mode=deep" >> $GITHUB_OUTPUT
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-            github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: comment
-            });
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD ${{ steps.mode.outputs.mode }}
+            Post results as a PR comment, prefixed with "Adaptive review (${{ steps.mode.outputs.mode }} mode)".
+          claude_args: "--max-turns 25 --model claude-sonnet-4-6"
 ```
 
-### Review with Approval Gate
+### Merge gate
+
+Block merge when CRITICAL findings exist; request security-team review for HIGH:
 
 ```yaml
 # .github/workflows/review-gate.yml
@@ -614,166 +553,109 @@ on:
     types: [opened, synchronize]
 
 jobs:
-  review-gate:
+  gate:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
       checks: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Red Agent Analysis
-        id: analysis
-        run: |
-          claude code -m "/redteam-pr:diff standard" | tee analysis.log
-
-          # Extract severity counts
-          CRITICAL=$(grep -c "CRITICAL" analysis.log || echo 0)
-          HIGH=$(grep -c "HIGH" analysis.log || echo 0)
-
-          echo "critical=$CRITICAL" >> $GITHUB_OUTPUT
-          echo "high=$HIGH" >> $GITHUB_OUTPUT
-
-      - name: Block PR if critical issues
-        if: steps.analysis.outputs.critical > 0
-        run: |
-          gh pr edit ${{ github.event.pull_request.number }} \
-            --remove-label "ready-to-merge" \
-            --add-label "blocked-critical-issues"
-
-          exit 1
-
-      - name: Request review if high issues
-        if: steps.analysis.outputs.high > 0
-        run: |
-          gh pr edit ${{ github.event.pull_request.number }} \
-            --add-label "needs-security-review"
-
-          # Tag security team
-          gh pr comment ${{ github.event.pull_request.number }} \
-            --body "@security-team Please review HIGH severity findings"
-
-      - name: Auto-approve if clean
-        if: steps.analysis.outputs.critical == 0 && steps.analysis.outputs.high == 0
-        run: |
-          gh pr review ${{ github.event.pull_request.number }} \
-            --approve \
-            --body "✅ Red Agent found no critical or high severity issues"
-```
-
-## Automated Fixes
-
-### Progressive Fix Strategy
-
-```yaml
-# .github/workflows/progressive-fixes.yml
-name: Progressive Automated Fixes
-
-on:
-  pull_request:
-    types: [labeled]
-    # Trigger with 'progressive-fix' label
-
-jobs:
-  progressive-fix:
-    if: github.event.label.name == 'progressive-fix'
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        severity: [critical, high, medium]
-
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          fetch-depth: 0
 
-      - name: Fix ${{ matrix.severity }} issues
-        run: |
-          claude code -m "/redteam-pr:diff standard"
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD standard
 
-          # Filter by severity and apply fixes
-          claude code -m "Fix only ${{ matrix.severity }} severity findings"
-
-      - name: Run tests
-        run: |
-          npm test  # or your test command
-
-      - name: Commit if tests pass
-        if: success()
-        run: |
-          git add .
-          git commit -m "fix(${{ matrix.severity }}): automated fixes for ${{ matrix.severity }} issues"
-          git push
-
-      - name: Rollback if tests fail
-        if: failure()
-        run: |
-          git reset --hard HEAD~1
-
-          gh pr comment ${{ github.event.pull_request.number }} \
-            --body "⚠️ Automated ${{ matrix.severity }} fixes failed tests - manual review needed"
+            Parse the findings. For each:
+            - If Severity CRITICAL: add label "blocked-critical-issues",
+              remove "ready-to-merge", fail the check.
+            - If Severity HIGH: add label "needs-security-review" and
+              comment "@security-team please review HIGH severity findings".
+            - If neither: approve the PR with a short note.
+          claude_args: "--max-turns 20 --model claude-sonnet-4-6"
 ```
 
-### Safe Auto-Fix with Validation
+## Alternative: Direct CLI (Path B)
+
+When you need strict control of output capture, run the CLI directly. This uses `--bare --plugin-dir` to load red-agent from the checkout.
 
 ```yaml
-# .github/workflows/safe-autofix.yml
-name: Safe Automated Fixes
+# .github/workflows/pr-scan-cli.yml
+name: PR Scan (direct CLI)
 
 on:
   pull_request:
     types: [opened, synchronize]
 
 jobs:
-  safe-fix:
+  scan:
     runs-on: ubuntu-latest
-
+    permissions:
+      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          fetch-depth: 0
 
-      - name: Create fix branch
+      - uses: actions/checkout@v4
+        with:
+          repository: abossenbroek/abossenbroek-claude-plugins
+          ref: main
+          path: .plugins
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - run: npm install -g @anthropic-ai/claude-code
+
+      - name: Run red-agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          git checkout -b auto-fix/${{ github.head_ref }}
+          claude --bare --plugin-dir ./.plugins/red-agent \
+            -p "/redteam-pr:branch main...HEAD standard" > analysis.md
 
-      - name: Apply fixes
-        run: |
-          claude code -m "/redteam-fix-orchestrator --mode github --safe-mode"
-
-      - name: Run validation suite
-        id: validate
-        run: |
-          # Run comprehensive validation
-          npm run lint
-          npm run test
-          npm run type-check
-          npm run security-scan
-
-      - name: Push if validation passes
-        if: success()
-        run: |
-          git push -u origin auto-fix/${{ github.head_ref }}
-
-          # Create fix PR
-          gh pr create \
-            --title "🤖 Safe automated fixes for #${{ github.event.pull_request.number }}" \
-            --body "Automated fixes with full validation" \
-            --base ${{ github.head_ref }} \
-            --label "automated-fix"
-
-      - name: Report validation failure
-        if: failure()
-        run: |
-          gh pr comment ${{ github.event.pull_request.number }} \
-            --body "❌ Automated fixes failed validation - manual review required"
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const review = fs.readFileSync('analysis.md', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `## Red-agent review\n\n${review}`
+            });
+            if (/\bSeverity:\s*CRITICAL\b/i.test(review)) {
+              core.setFailed("Critical finding detected");
+            }
 ```
+
+### Slash commands in `-p` mode
+
+The Claude Code headless docs note that *user-invoked* skills like `/commit` are only available in interactive mode. Plugin-provided slash commands such as `/redteam-pr:branch` dispatch from `-p` when the plugin is loaded via `--plugin-dir`, but if you hit `unknown command` errors, rewrite the prompt descriptively:
+
+```bash
+claude --bare --plugin-dir ./.plugins/red-agent \
+  -p "Use the red-agent plugin to analyze the diff between main and HEAD in standard mode and print the report." > analysis.md
+```
+
+Path A does not have this caveat — the action runs Claude in a managed session where plugin commands work normally.
 
 ## Security Considerations
 
-### Protecting Sensitive Operations
+### Protecting sensitive code paths
+
+Deep-scan any PR that touches auth, crypto, or secrets handling:
 
 ```yaml
 # .github/workflows/secure-review.yml
@@ -786,38 +668,42 @@ on:
 jobs:
   review:
     runs-on: ubuntu-latest
-
+    permissions:
+      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check for sensitive files
-        id: sensitive
+      - id: sensitive
         run: |
-          SENSITIVE_FILES=$(git diff --name-only origin/main | grep -E "(auth|security|crypto|password|secret)" || echo "")
+          MATCHES=$(git diff --name-only origin/main...HEAD \
+            | grep -E "(auth|security|crypto|password|secret)" || true)
+          echo "files<<EOF" >> $GITHUB_OUTPUT
+          echo "$MATCHES"  >> $GITHUB_OUTPUT
+          echo "EOF"       >> $GITHUB_OUTPUT
 
-          if [ -n "$SENSITIVE_FILES" ]; then
-            echo "detected=true" >> $GITHUB_OUTPUT
-            echo "files=$SENSITIVE_FILES" >> $GITHUB_OUTPUT
-          fi
+      - if: steps.sensitive.outputs.files != ''
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            These PR files touch sensitive code paths:
+            ${{ steps.sensitive.outputs.files }}
 
-      - name: Deep analysis for sensitive changes
-        if: steps.sensitive.outputs.detected == 'true'
-        run: |
-          echo "Sensitive files detected: ${{ steps.sensitive.outputs.files }}"
-          claude code -m "/redteam-pr:diff deep focus:security-vulnerabilities"
-
-      - name: Require security team approval
-        if: steps.sensitive.outputs.detected == 'true'
-        run: |
-          gh pr edit ${{ github.event.pull_request.number }} \
-            --add-label "requires-security-approval"
-
-          gh pr review ${{ github.event.pull_request.number }} \
-            --request-reviewer security-team \
-            --comment "🔐 Sensitive files modified - security team review required"
+            Run: /redteam-pr:branch main...HEAD deep focus:information-leakage
+            Post the findings and request a review from @security-team.
+          claude_args: "--max-turns 35 --model claude-opus-4-7"
 ```
 
-### Secret Scanning Integration
+### Secret scanning
+
+Pair red-agent's information-leakage focus with a dedicated secret scanner:
 
 ```yaml
 # .github/workflows/secret-scan.yml
@@ -830,152 +716,168 @@ on:
 jobs:
   scan:
     runs-on: ubuntu-latest
-
+    permissions:
+      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Red Agent secret scan
-        run: |
-          claude code -m "/redteam-pr:diff deep focus:information-leakage"
-
-      - name: Check for hardcoded secrets
-        uses: trufflesecurity/trufflehog@main
+      - uses: trufflesecurity/trufflehog@main
         with:
           path: ./
           base: ${{ github.event.pull_request.base.sha }}
           head: ${{ github.event.pull_request.head.sha }}
 
-      - name: Block if secrets found
-        if: secrets_detected
-        run: |
-          gh pr edit ${{ github.event.pull_request.number }} \
-            --add-label "blocked-secrets-detected"
-
-          exit 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD deep focus:information-leakage
+            Post findings as a PR comment.
+          claude_args: "--max-turns 25 --model claude-sonnet-4-6"
 ```
 
 ## Advanced Patterns
 
-### Multi-Stage Review Pipeline
+### Multi-stage review pipeline
+
+Chain quick → standard → deep, stopping early on blocking findings:
 
 ```yaml
 # .github/workflows/multi-stage-review.yml
-name: Multi-Stage Review Pipeline
+name: Multi-Stage Review
 
 on:
   pull_request:
     types: [opened, synchronize]
 
 jobs:
-  stage-1-quick:
-    name: "Stage 1: Quick Scan"
+  stage-quick:
     runs-on: ubuntu-latest
+    permissions: { pull-requests: write, contents: read }
     steps:
       - uses: actions/checkout@v4
-      - name: Quick scan
-        run: claude code -m "/redteam-pr:diff quick"
-      - name: Block if critical
-        run: exit 1  # if critical found
+        with: { fetch-depth: 0 }
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch main...HEAD quick
+            Post the findings; fail if any CRITICAL severity.
 
-  stage-2-standard:
-    name: "Stage 2: Standard Analysis"
-    needs: stage-1-quick
+  stage-standard:
+    needs: stage-quick
     runs-on: ubuntu-latest
+    permissions: { pull-requests: write, contents: read }
     steps:
       - uses: actions/checkout@v4
-      - name: Standard analysis
-        run: claude code -m "/redteam-pr:diff standard"
+        with: { fetch-depth: 0 }
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: "Run: /redteam-pr:branch main...HEAD standard — post findings."
 
-  stage-3-deep:
-    name: "Stage 3: Deep Analysis"
-    needs: stage-2-standard
-    if: github.event.pull_request.labels.*.name contains 'critical-pr'
+  stage-deep:
+    needs: stage-standard
+    if: contains(github.event.pull_request.labels.*.name, 'critical-pr')
     runs-on: ubuntu-latest
+    permissions: { pull-requests: write, contents: read }
     steps:
       - uses: actions/checkout@v4
-      - name: Deep analysis
-        run: claude code -m "/redteam-pr:diff deep"
-
-  stage-4-fixes:
-    name: "Stage 4: Automated Fixes"
-    needs: [stage-2-standard, stage-3-deep]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Apply fixes
-        run: claude code -m "/redteam-fix-orchestrator --mode github"
+        with: { fetch-depth: 0 }
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: "Run: /redteam-pr:branch main...HEAD deep — post findings."
 ```
 
-### Continuous Learning System
+### Scheduled audits
+
+Weekly deep audit of `main`:
 
 ```yaml
-# .github/workflows/learning-system.yml
-name: Continuous Learning
+# .github/workflows/scheduled-audit.yml
+name: Weekly Security Audit
 
 on:
-  pull_request:
-    types: [closed]  # After PR is merged
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
 
 jobs:
-  learn:
-    if: github.event.pull_request.merged == true
+  audit:
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Analyze what was fixed
-        run: |
-          # Get red-agent findings from PR
-          gh pr view ${{ github.event.pull_request.number }} --json comments \
-            | jq '.comments[] | select(.body | contains("Red Agent"))' \
-            > findings.json
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: |
+            https://github.com/abossenbroek/abossenbroek-claude-plugins.git
+          plugins: |
+            red-agent@abossenbroek-claude-plugins
+          prompt: |
+            Run: /redteam-pr:branch HEAD~50...HEAD deep
 
-          # Get actual changes made
-          git diff ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} \
-            > changes.diff
-
-      - name: Update patterns database
-        run: |
-          # Store successful fix patterns
-          claude code -m "Analyze findings vs changes to improve future detection"
-
-      - name: Generate metrics
-        run: |
-          # Track fix success rate, false positives, etc.
-          echo "Generating metrics for continuous improvement"
+            Open a tracking issue titled "Weekly security audit — <today's date>",
+            labels ["security", "audit"], with the full report in the body.
+          claude_args: "--max-turns 50 --model claude-opus-4-7"
 ```
 
 ## Best Practices
 
 ### DO
 
-✅ Run quick analysis during development
-✅ Use standard mode for PR reviews
-✅ Reserve deep mode for critical PRs
-✅ Validate automated fixes before merging
-✅ Require human approval for security changes
-✅ Track fix success rates
-✅ Use labels for automation triggers
+- Run `quick` during development, `standard` on protected-branch PRs, `deep` on release branches.
+- Commit a `.claude/fix-policy.yaml` alongside any auto-fix workflow so gating is reviewable.
+- Always run tests before pushing auto-applied fixes; roll back on failure.
+- Use labels to gate expensive modes (`deep-audit`, `auto-fix`, `progressive-fix`).
+- Require human review for auth/crypto/database-migration changes, even when automation says "clean."
 
 ### DON'T
 
-❌ Auto-merge without validation
-❌ Skip testing after automated fixes
-❌ Apply HIGH complexity fixes without review
-❌ Ignore false positives (report them)
-❌ Bypass security gates
-❌ Auto-fix authentication/crypto code
-❌ Run deep mode on every commit (too slow)
+- Don't auto-fix in workflows without a fix-policy file — the orchestrator will refuse.
+- Don't run `deep` on every commit; it is significantly slower and more expensive than `standard`.
+- Don't push directly from inside the orchestrator — it intentionally creates only local commits, so a separate push step can gate on tests.
+- Don't pass flags the orchestrator does not recognize (e.g. `--severity`, `--complexity`, `--mode github`, `--safe-mode`). Gating lives in the policy file and the `CLAUDE_CODE_REMOTE` env. Available options are `--auto`, `--max-parallel=N`, `--commit-strategy=per-fix|per-phase`.
 
 ## Troubleshooting
 
-See [Usage Guide - Troubleshooting](./usage-guide.md#troubleshooting) for common issues.
+See [Usage Guide — Troubleshooting](./usage-guide.md#troubleshooting) for common issues (plugin not found, slash command not recognized, rate limits, policy-file validation errors).
+
+Most GitHub Actions failures fall into three buckets:
+
+1. `/redteam-pr:branch` reports "branch spec invalid" → the branch comparison needs `...` (three dots), not a single branch name. Correct: `main...HEAD`.
+2. Plugin not loaded → check `plugin_marketplaces:` URL ends in `.git` and `plugins:` matches the marketplace name (`red-agent@abossenbroek-claude-plugins`).
+3. Auto-fix did nothing → either no finding matched the policy, `CLAUDE_CODE_REMOTE` was not set, or `.claude/fix-policy.yaml` is missing/malformed.
 
 ## Next Steps
 
-- **Usage Guide:** Learn all commands in [Usage Guide](./usage-guide.md)
-- **Attack Taxonomy:** Understand findings in [Attack Taxonomy](./attack-taxonomy.md)
-- **Fix Orchestrator:** Master fixes in [Fix Orchestrator Guide](./fix-orchestrator.md)
-- **Security:** Review security measures in [Security Documentation](./jscpd-security.md)
+- [Usage Guide](./usage-guide.md) — every slash command and its arguments
+- [Attack Taxonomy](./attack-taxonomy.md) — what each risk category means
+- [Fix Orchestrator Guide](./fix-orchestrator.md) — policy file schema and fix workflow
+- [jscpd Security Notes](./jscpd-security.md) — optional duplicate-detection vector
