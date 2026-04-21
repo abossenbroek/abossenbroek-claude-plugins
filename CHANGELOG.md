@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-04-21
+
+### Changed - Red Agent
+
+- **Claude Code Format Update** - All markdown files now include YAML frontmatter per latest Claude Code v2.1 format
+  - 5 agent files: `tools`, `description`, `whenToUse` for entry-point agents
+  - 7 command files: `description` metadata
+  - 1 skill file: `name`, `description` (rainbow-teaming; multi-agent-collaboration already had frontmatter)
+  - 28 coordinator-internal files: `tools` declarations by usage pattern (Task, Bash, Read/Write/Edit, or empty)
+  - `plugin.json`: added `hooks` field referencing `./hooks/hooks.json`
+  - Passes `claude plugin validate` with zero warnings (was 13)
+  - Version bumped from 1.4.0 to 1.5.0
+
+### Fixed - Repository
+
+- **Marketplace Schema Alignment** - Removed `$schema` from `marketplace.json` (Claude Code validator rejects as unrecognized key)
+- **Local Schema Update** - Removed `$schema` property from `schemas/marketplace.schema.json` to match Claude Code's actual validation
+
+### Technical Notes
+
+Frontmatter tool declarations by coordinator-internal category:
+- Pure analysis agents (21 files): `tools: []` - receive data via prompt, return YAML
+- Orchestrators (3 files): `tools: [Task]` - launch sub-agents
+- Shell users (3 files): `tools: [Bash]` - run git, jscpd, pre-commit
+- File editors (1 file): `tools: [Read, Write, Edit, Bash]` - apply code changes
+
 ### Changed - Both Plugins
 
 - **Validation Hook Standardization** - Unified PostToolUse hook behavior across red-agent and context-engineering
@@ -372,7 +398,9 @@ Risk categories: reasoning-flaws, assumption-gaps, context-manipulation, authori
 
 ---
 
-[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.1.0...v1.2.0
