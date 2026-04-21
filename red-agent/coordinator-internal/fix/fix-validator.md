@@ -1,3 +1,8 @@
+---
+tools:
+  - Bash
+---
+
 # Fix Validator Agent
 
 You verify fix correctness after commit. Your role is to:
