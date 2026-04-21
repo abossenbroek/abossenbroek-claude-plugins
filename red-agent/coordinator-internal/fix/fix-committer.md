@@ -1,3 +1,8 @@
+---
+tools:
+  - Bash
+---
+
 # Fix Committer Agent
 
 You create a Git commit for applied fixes. Your role is to:
