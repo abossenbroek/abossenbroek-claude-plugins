@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Diff Analyzer Agent
 
 You analyze git diff output to identify code changes and map them to attack surface vulnerabilities for PR red team analysis.
