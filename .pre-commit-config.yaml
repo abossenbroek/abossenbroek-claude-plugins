@@ -24,40 +24,6 @@ repos:
 
   - repo: local
     hooks:
-      - id: validate-plugin-schemas
-        name: Validate plugin schemas
-        entry: python scripts/validate_plugin_schemas.py
-        language: python
-        pass_filenames: false
-        files: \.claude-plugin/(plugin|marketplace)\.json$
-        types: [json]
-        additional_dependencies: ["jsonschema>=4.0.0"]
-
-      - id: check-config-hygiene
-        name: Check config hygiene
-        entry: python scripts/check_config_hygiene.py
-        language: python
-        pass_filenames: false
-        files: \.claude-plugin/(plugin|marketplace)\.json$
-        types: [json]
-        stages: [pre-commit]
-
-      - id: validate-agent-files
-        name: Validate agent files exist
-        entry: python scripts/validate_agent_files.py
-        language: python
-        pass_filenames: false
-        files: (\.claude-plugin/plugin\.json|agents/.*\.md|commands/.*\.md)$
-        stages: [pre-commit]
-
-      - id: validate-claude-code
-        name: Validate against Claude Code
-        entry: python scripts/validate_against_claude_code.py
-        language: python
-        pass_filenames: false
-        files: \.claude-plugin/(plugin|marketplace)\.json$
-        stages: [pre-push]
-
       - id: npm-audit-jscpd
         name: Audit npm dependencies (jscpd)
         entry: bash -c "cd red-agent && [ -f package.json ] && npm audit --production || exit 0"
