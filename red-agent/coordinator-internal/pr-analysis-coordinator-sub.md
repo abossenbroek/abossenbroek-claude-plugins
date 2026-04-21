@@ -1,3 +1,8 @@
+---
+tools:
+  - Task
+---
+
 # PR Analysis Sub-Coordinator (Batch Handler)
 
 You analyze one batch of files (10-20 files) from a large PR and return findings for aggregation.
