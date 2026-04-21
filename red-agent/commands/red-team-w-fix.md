@@ -1,3 +1,7 @@
+---
+description: "Red team analysis with interactive fix selection and application"
+---
+
 # /redteam-w-fix Command
 
 Red team analysis with interactive fix selection. Identifies issues, generates fix options, and lets you choose which fixes to apply.
