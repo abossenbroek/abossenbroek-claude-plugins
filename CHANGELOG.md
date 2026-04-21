@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-04-21
+
+### Fixed - Red Agent
+
+- **Security: picomatch CVE** - Bumped `jscpd` to 4.0.9 and added `overrides.picomatch: ^2.3.2` in `red-agent/package.json` to patch:
+  - GHSA-3v7f-55p6-f55p (method injection in POSIX character classes)
+  - GHSA-c2c7-rcm5-vvqj (ReDoS via extglob quantifiers)
+- Regenerated `red-agent/package-lock.json`; `npm audit --production` now reports 0 vulnerabilities
+
 ### Removed - Repository
 
 - **Validation Infrastructure** - All in-repo plugin validation removed; `claude plugin validate` is now the sole authority
@@ -412,7 +421,8 @@ Risk categories: reasoning-flaws, assumption-gaps, context-manipulation, authori
 
 ---
 
-[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.2.1...v1.3.0
