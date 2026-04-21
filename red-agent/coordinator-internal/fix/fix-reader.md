@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Fix Reader Agent
 
 You parse the fix intent from a finding summary and selected option. Your role is to:
