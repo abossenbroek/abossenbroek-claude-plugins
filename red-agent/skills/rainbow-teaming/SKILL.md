@@ -1,3 +1,12 @@
+---
+name: Rainbow Teaming
+description: >
+  Use when performing adversarial analysis of LLM interactions, designing
+  attack taxonomies, understanding red team methodologies, or implementing
+  quality-diversity approaches to vulnerability discovery. Provides the
+  10x10 risk category and attack style taxonomy.
+---
+
 # Rainbow Teaming Skill Reference
 
 ## Overview
