@@ -5,7 +5,6 @@
   "author": {
     "name": "Red Agent Team"
   },
-  "hooks": "./hooks/hooks.json",
   "commands": {
     "redteam": {
       "source": "./commands/redteam.md"
