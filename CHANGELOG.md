@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed - Repository
+
+- **Validation Infrastructure** - All in-repo plugin validation removed; `claude plugin validate` is now the sole authority
+  - Red-agent and context-engineering PostToolUse hooks (`*/hooks/`)
+  - JSON schema definitions (`schemas/plugin.schema.json`, `schemas/marketplace.schema.json`)
+  - Pydantic validation models (`src/red_agent/`, `src/context_engineering/`)
+  - Validation scripts (`scripts/validate_plugin_schemas.py`, `scripts/validate_against_claude_code.py`, `scripts/check_config_hygiene.py`, `scripts/validate_agent_files.py`)
+  - `context-engineering/scripts/validate_improvement_output.py`
+  - Validation test suite (17 test files + conftest.py fixtures)
+  - Pre-commit hooks for validation (kept: ruff, json, yaml, npm security)
+  - `hooks` field from `red-agent/.claude-plugin/plugin.json`
+  - `jsonschema`, `pyyaml`, `pydantic`, `mypy` from `pyproject.toml` dependencies
+- Root `CLAUDE.md` rewritten to remove validation-heavy sections; retains git workflow, code standards, and orchestration patterns
+
 ## [1.5.0] - 2026-04-21
 
 ### Changed - Red Agent
