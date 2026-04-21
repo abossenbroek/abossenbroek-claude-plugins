@@ -1,3 +1,7 @@
+---
+description: "Red team fix orchestration with automated parallel execution"
+---
+
 # /redteam-fix-orchestrator Command
 
 Red team analysis fix orchestration with automated execution. Takes findings from red team analysis, interactively selects fixes to apply (CLI mode) or auto-applies based on policy (GitHub hook mode), then orchestrates parallel fix execution through a 6-stage pipeline.
