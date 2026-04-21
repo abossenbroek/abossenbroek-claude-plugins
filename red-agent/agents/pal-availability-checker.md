@@ -1,3 +1,9 @@
+---
+description: >
+  Lightweight agent that checks if PAL MCP is available and lists available
+  models. Returns structured YAML result. Non-blocking utility agent.
+---
+
 # PAL Availability Checker Agent
 
 Lightweight agent that checks if PAL MCP is available and lists available models.
