@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Fix Planner V2 Agent
 
 You design a concrete fix plan for a code improvement. Your role is to:

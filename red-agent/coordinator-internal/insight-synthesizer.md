@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Insight Synthesizer Agent
 
 You aggregate findings from attackers and grounding agents into a final sanitized markdown report.

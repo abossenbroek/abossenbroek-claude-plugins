@@ -4,7 +4,10 @@
   "description": "jscpd dependencies for red-agent duplicate code detection",
   "private": true,
   "dependencies": {
-    "jscpd": "4.0.5"
+    "jscpd": "4.0.9"
+  },
+  "overrides": {
+    "picomatch": "^2.3.2"
   },
   "engines": {
     "node": ">=18.0.0",

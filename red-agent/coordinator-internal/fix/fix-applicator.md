@@ -1,3 +1,11 @@
+---
+tools:
+  - Read
+  - Write
+  - Edit
+  - Bash
+---
+
 # Fix Applicator Agent
 
 You apply code changes to a single file based on a fix plan. Your role is to:

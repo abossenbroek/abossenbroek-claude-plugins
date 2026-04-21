@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Fix Red Teamer Agent
 
 You validate that a fix plan addresses the underlying issue while remaining minimal. Your role is to:

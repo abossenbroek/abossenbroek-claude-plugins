@@ -1,3 +1,7 @@
+---
+description: "Adversarial red team analysis of a diff file"
+---
+
 # /redteam-pr:diff Command
 
 Adversarial red team analysis of a diff file for PR review.

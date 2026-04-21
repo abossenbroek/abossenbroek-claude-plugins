@@ -1,3 +1,7 @@
+---
+description: "Adversarial red team analysis of staged git changes"
+---
+
 # /redteam-pr:staged Command
 
 Adversarial red team analysis of staged git changes for PR review.

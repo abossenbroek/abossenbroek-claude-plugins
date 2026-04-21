@@ -1,3 +1,7 @@
+---
+description: "Adversarial red team analysis of the current conversation or specified target"
+---
+
 # /redteam Command
 
 Adversarial red team analysis of the current conversation or specified target.

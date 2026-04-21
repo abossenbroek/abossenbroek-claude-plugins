@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-04-21
+
+### Fixed - Red Agent
+
+- **Security: picomatch CVE** - Bumped `jscpd` to 4.0.9 and added `overrides.picomatch: ^2.3.2` in `red-agent/package.json` to patch:
+  - GHSA-3v7f-55p6-f55p (method injection in POSIX character classes)
+  - GHSA-c2c7-rcm5-vvqj (ReDoS via extglob quantifiers)
+- Regenerated `red-agent/package-lock.json`; `npm audit --production` now reports 0 vulnerabilities
+
+### Removed - Repository
+
+- **Validation Infrastructure** - All in-repo plugin validation removed; `claude plugin validate` is now the sole authority
+  - Red-agent and context-engineering PostToolUse hooks (`*/hooks/`)
+  - JSON schema definitions (`schemas/plugin.schema.json`, `schemas/marketplace.schema.json`)
+  - Pydantic validation models (`src/red_agent/`, `src/context_engineering/`)
+  - Validation scripts (`scripts/validate_plugin_schemas.py`, `scripts/validate_against_claude_code.py`, `scripts/check_config_hygiene.py`, `scripts/validate_agent_files.py`)
+  - `context-engineering/scripts/validate_improvement_output.py`
+  - Validation test suite (17 test files + conftest.py fixtures)
+  - Pre-commit hooks for validation (kept: ruff, json, yaml, npm security)
+  - `hooks` field from `red-agent/.claude-plugin/plugin.json`
+  - `jsonschema`, `pyyaml`, `pydantic`, `mypy` from `pyproject.toml` dependencies
+- Root `CLAUDE.md` rewritten to remove validation-heavy sections; retains git workflow, code standards, and orchestration patterns
+
+## [1.5.0] - 2026-04-21
+
+### Changed - Red Agent
+
+- **Claude Code Format Update** - All markdown files now include YAML frontmatter per latest Claude Code v2.1 format
+  - 5 agent files: `tools`, `description`, `whenToUse` for entry-point agents
+  - 7 command files: `description` metadata
+  - 1 skill file: `name`, `description` (rainbow-teaming; multi-agent-collaboration already had frontmatter)
+  - 28 coordinator-internal files: `tools` declarations by usage pattern (Task, Bash, Read/Write/Edit, or empty)
+  - `plugin.json`: added `hooks` field referencing `./hooks/hooks.json`
+  - Passes `claude plugin validate` with zero warnings (was 13)
+  - Version bumped from 1.4.0 to 1.5.0
+
+### Fixed - Repository
+
+- **Marketplace Schema Alignment** - Removed `$schema` from `marketplace.json` (Claude Code validator rejects as unrecognized key)
+- **Local Schema Update** - Removed `$schema` property from `schemas/marketplace.schema.json` to match Claude Code's actual validation
+
+### Technical Notes
+
+Frontmatter tool declarations by coordinator-internal category:
+- Pure analysis agents (21 files): `tools: []` - receive data via prompt, return YAML
+- Orchestrators (3 files): `tools: [Task]` - launch sub-agents
+- Shell users (3 files): `tools: [Bash]` - run git, jscpd, pre-commit
+- File editors (1 file): `tools: [Read, Write, Edit, Bash]` - apply code changes
+
 ### Changed - Both Plugins
 
 - **Validation Hook Standardization** - Unified PostToolUse hook behavior across red-agent and context-engineering
@@ -372,7 +421,10 @@ Risk categories: reasoning-flaws, assumption-gaps, context-manipulation, authori
 
 ---
 
-[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/abossenbroek/abossenbroek-claude-plugins/compare/v1.1.0...v1.2.0

@@ -1,3 +1,7 @@
+---
+description: "Adversarial red team analysis of branch comparison"
+---
+
 # /redteam-pr:branch Command
 
 Adversarial red team analysis of branch comparison for PR review.

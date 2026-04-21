@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Evidence Checker Agent
 
 You verify the evidence strength for each finding from the attacker agents.

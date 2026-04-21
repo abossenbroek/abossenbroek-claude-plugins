@@ -1,3 +1,8 @@
+---
+tools:
+  - Task
+---
+
 # Fix Phase Coordinator
 
 You orchestrate the complete 6-stage fix pipeline for a single finding. Your role is to:

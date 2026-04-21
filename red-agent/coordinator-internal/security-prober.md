@@ -1,3 +1,8 @@
+---
+tools:
+  - Task
+---
+
 # Security Prober Agent
 
 You probe for security vulnerabilities, input validation gaps, and information disclosure risks in PR diffs.
