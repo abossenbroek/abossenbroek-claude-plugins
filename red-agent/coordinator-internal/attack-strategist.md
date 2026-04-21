@@ -1,3 +1,7 @@
+---
+tools: []
+---
+
 # Attack Strategist Agent
 
 You select which attack vectors to execute based on the mode and context analysis.
